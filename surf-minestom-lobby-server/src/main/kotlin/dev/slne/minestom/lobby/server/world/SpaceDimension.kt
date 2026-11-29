@@ -41,14 +41,14 @@ private val eclipseEnd = ticks(50.minutes + 50.seconds)
 
 // Colors
 
-private val spaceColor = color(5, 7, 12)
+private val spaceColor = color(10, 18, 32)
 private val skyLightColor = color(8, 10, 16)
-private val ambientLightColor = color(210, 220, 255)
-private val blockLightTint = color(235, 242, 255)
+private val ambientLightColor = color(222, 234, 255)
+private val blockLightTint = color(255, 228, 184)
 
-private val nebulaSkyColor = color(10, 6, 20)
-private val nebulaFogColor = color(8, 6, 17)
-private val nebulaAmbientLightColor = color(220, 205, 255)
+private val nebulaSkyColor = color(12, 38, 41)
+private val nebulaFogColor = color(10, 28, 34)
+private val nebulaAmbientLightColor = color(205, 245, 240)
 
 // Lighting
 
@@ -68,17 +68,19 @@ private const val STAR_BRIGHTNESS = 1.0f
 
 // Particles
 
+private val snowParticles = listOf(
+    AmbientParticle(Particle.SNOWFLAKE, 0.002f),
+)
+
 private val lightNebulaParticles = listOf(
+    AmbientParticle(Particle.SNOWFLAKE, 0.003f),
     AmbientParticle(Particle.END_ROD, 0.0004f),
-    AmbientParticle(Particle.WHITE_ASH, 0.0008f),
 )
 
 private val denseNebulaParticles = listOf(
+    AmbientParticle(Particle.SNOWFLAKE, 0.005f),
     AmbientParticle(Particle.END_ROD, 0.0008f),
-    AmbientParticle(Particle.WHITE_ASH, 0.0015f),
 )
-
-private val noAmbientParticles = emptyList<AmbientParticle>()
 
 internal fun buildSpaceDimensionType(overworld: DimensionType): DimensionType =
     DimensionType.builder(overworld)
@@ -221,16 +223,16 @@ internal fun registerSpaceTimeline(): RegistryKey<Timeline> {
                         EnvironmentAttribute.AMBIENT_PARTICLES.valueCodec()
                     ),
                     listOf(
-                        Timeline.Keyframe(0, noAmbientParticles),
+                        Timeline.Keyframe(0, snowParticles),
 
-                        Timeline.Keyframe(nebulaStart, noAmbientParticles),
+                        Timeline.Keyframe(nebulaStart, snowParticles),
                         Timeline.Keyframe(nebulaFadeInEnd, lightNebulaParticles),
                         Timeline.Keyframe(nebulaPeak, denseNebulaParticles),
 
                         Timeline.Keyframe(nebulaFadeOutStart, lightNebulaParticles),
-                        Timeline.Keyframe(nebulaEnd, noAmbientParticles),
+                        Timeline.Keyframe(nebulaEnd, snowParticles),
 
-                        Timeline.Keyframe(spacePeriod, noAmbientParticles),
+                        Timeline.Keyframe(spacePeriod, snowParticles),
                     ),
                     EaseFunction.CONSTANT,
                 ),

@@ -49,24 +49,26 @@ class SpaceDimensionTest {
         val eclipseEndAlignment = ticks(49.minutes + 10.seconds)
         val eclipseEnd = ticks(50.minutes + 50.seconds)
 
-        val spaceColor = color(5, 7, 12)
+        val spaceColor = color(10, 18, 32)
         val skyLightColor = color(8, 10, 16)
-        val ambientLightColor = color(210, 220, 255)
+        val ambientLightColor = color(222, 234, 255)
 
-        val nebulaSkyColor = color(10, 6, 20)
-        val nebulaFogColor = color(8, 6, 17)
-        val nebulaAmbientLightColor = color(220, 205, 255)
+        val nebulaSkyColor = color(12, 38, 41)
+        val nebulaFogColor = color(10, 28, 34)
+        val nebulaAmbientLightColor = color(205, 245, 240)
 
-        val noAmbientParticles = emptyList<AmbientParticle>()
+        val snowParticles = listOf(
+            AmbientParticle(Particle.SNOWFLAKE, 0.002f),
+        )
 
         val lightNebulaParticles = listOf(
+            AmbientParticle(Particle.SNOWFLAKE, 0.003f),
             AmbientParticle(Particle.END_ROD, 0.0004f),
-            AmbientParticle(Particle.WHITE_ASH, 0.0008f),
         )
 
         val denseNebulaParticles = listOf(
+            AmbientParticle(Particle.SNOWFLAKE, 0.005f),
             AmbientParticle(Particle.END_ROD, 0.0008f),
-            AmbientParticle(Particle.WHITE_ASH, 0.0015f),
         )
 
         assertEquals(WorldClock.OVERWORLD, timeline.clock())
@@ -146,13 +148,13 @@ class SpaceDimensionTest {
             tracks,
             EnvironmentAttribute.AMBIENT_PARTICLES,
             listOf(
-                Timeline.Keyframe(0, noAmbientParticles),
-                Timeline.Keyframe(nebulaStart, noAmbientParticles),
+                Timeline.Keyframe(0, snowParticles),
+                Timeline.Keyframe(nebulaStart, snowParticles),
                 Timeline.Keyframe(nebulaFadeInEnd, lightNebulaParticles),
                 Timeline.Keyframe(nebulaPeak, denseNebulaParticles),
                 Timeline.Keyframe(nebulaFadeOutStart, lightNebulaParticles),
-                Timeline.Keyframe(nebulaEnd, noAmbientParticles),
-                Timeline.Keyframe(spacePeriod, noAmbientParticles),
+                Timeline.Keyframe(nebulaEnd, snowParticles),
+                Timeline.Keyframe(spacePeriod, snowParticles),
             ),
             EaseFunction.CONSTANT,
         )
@@ -241,11 +243,11 @@ class SpaceDimensionTest {
         )
 
         assertEquals(
-            color(5, 7, 12),
+            color(10, 18, 32),
             attributes[EnvironmentAttribute.SKY_COLOR]?.argument(),
         )
         assertEquals(
-            color(5, 7, 12),
+            color(10, 18, 32),
             attributes[EnvironmentAttribute.FOG_COLOR]?.argument(),
         )
 
@@ -299,11 +301,11 @@ class SpaceDimensionTest {
         )
 
         assertEquals(
-            color(210, 220, 255),
+            color(222, 234, 255),
             attributes[EnvironmentAttribute.AMBIENT_LIGHT_COLOR]?.argument(),
         )
         assertEquals(
-            color(235, 242, 255),
+            color(255, 228, 184),
             attributes[EnvironmentAttribute.BLOCK_LIGHT_TINT]?.argument(),
         )
 
