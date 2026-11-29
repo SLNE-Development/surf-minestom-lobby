@@ -1,30 +1,32 @@
 package dev.slne.minestom.lobby.server.world.entity
 
-import net.kyori.adventure.nbt.*
-import net.kyori.adventure.text.Component
+import net.kyori.adventure.nbt.CompoundBinaryTag
+import net.kyori.adventure.nbt.ListBinaryTag
+import net.kyori.adventure.nbt.NumberBinaryTag
 import net.minestom.server.MinecraftServer
 import net.minestom.server.codec.Codec
+import net.minestom.server.codec.Decoder
 import net.minestom.server.codec.Transcoder
 import net.minestom.server.coordinate.Pos
-import net.minestom.server.coordinate.Vec
 import net.minestom.server.registry.RegistryTranscoder
 import java.util.*
 
 
 fun CompoundBinaryTag.compoundOrNull(key: String) = get(key) as? CompoundBinaryTag
 
-fun CompoundBinaryTag.stringOrNull(key: String) = (get(key) as? StringBinaryTag)?.value()
-
-fun CompoundBinaryTag.numberOrNull(key: String) = get(key) as? NumberBinaryTag
-
-fun CompoundBinaryTag.intOrNull(key: String) = numberOrNull(key)?.intValue()
-
-fun CompoundBinaryTag.floatOrNull(key: String) = numberOrNull(key)?.floatValue()
-
-fun CompoundBinaryTag.byteOrNull(key: String) = numberOrNull(key)?.byteValue()
-
-fun CompoundBinaryTag.booleanOrNull(key: String) = numberOrNull(key)?.let { it.intValue() != 0 }
-
+internal fun <T> CompoundBinaryTag.decodeOrNull(
+    key: String,
+    decoder: Decoder<T>,
+    withRegistries: Boolean = true
+): T? {
+    val tag = get(key) ?: return null
+    val transcoder = if (withRegistries) {
+        RegistryTranscoder(Transcoder.NBT, MinecraftServer.getRegistries())
+    } else {
+        Transcoder.NBT
+    }
+    return decoder.decode(transcoder, tag).orElse(null)
+}
 
 fun CompoundBinaryTag.numberList(key: String): DoubleArray? {
     val list = get(key) as? ListBinaryTag ?: return null
@@ -33,19 +35,6 @@ fun CompoundBinaryTag.numberList(key: String): DoubleArray? {
         (list[it] as? NumberBinaryTag)?.doubleValue() ?: return null
     }
 }
-
-fun CompoundBinaryTag.vecOrNull(key: String): Vec? {
-    val values = numberList(key)?.takeIf { it.size == 3 } ?: return null
-
-    return Vec(values[0], values[1], values[2])
-}
-
-fun CompoundBinaryTag.quaternionOrNull(key: String): FloatArray? {
-    val values = numberList(key)?.takeIf { it.size == 4 } ?: return null
-
-    return FloatArray(4) { values[it].toFloat() }
-}
-
 
 fun CompoundBinaryTag.posOrNull(): Pos? {
     val pos = numberList("Pos")?.takeIf { it.size == 3 } ?: return null
@@ -59,22 +48,7 @@ fun CompoundBinaryTag.posOrNull(): Pos? {
 }
 
 fun CompoundBinaryTag.uuidOrNull(key: String = "UUID"): UUID? {
-    val parts = getIntArray(key).takeIf { it.size == 4 } ?: return null
-
-    return UUID(
-        (parts[0].toLong() shl 32) or (parts[1].toLong() and 0xFFFFFFFFL),
-        (parts[2].toLong() shl 32) or (parts[3].toLong() and 0xFFFFFFFFL)
-    )
+    return decodeOrNull(key, Codec.UUID_COERCED)
 }
-
-fun CompoundBinaryTag.componentOrNull(key: String): Component? {
-    val tag: BinaryTag = get(key) ?: return null
-    val transcoder = RegistryTranscoder(Transcoder.NBT, MinecraftServer.getRegistries())
-
-    return Codec.COMPONENT.decode(transcoder, tag).orElse(null)
-}
-
-inline fun <reified E : Enum<E>> String.toEnumOrNull(): E? =
-    enumValues<E>().firstOrNull { it.name.equals(this, ignoreCase = true) }
 
 private fun DoubleArray.getOrNull(index: Int) = if (index in indices) this[index] else null
