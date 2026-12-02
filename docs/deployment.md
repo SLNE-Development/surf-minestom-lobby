@@ -82,10 +82,14 @@ of:
 | `group:artifact`         | The newest release. Replaced by a newer one on every (re)install. |
 | `group:artifact:version` | Exactly this version. Never updated.                              |
 
-The default lists the 11 public surf plugins of the former bundled build, for
+The default lists the 9 public surf plugins of the former bundled build, for
 example `dev.slne.surf.core:surf-core-minestom`, which since surf-core 3.0 also
 contains the former surf-player plugin (chat, clan, content-creator, friends,
-nametag, playtime, profile, queue, settings, social and tab). The internal plugins
+nametag, playtime, profile, queue, settings, social and tab), surf-transaction
+and surf-bitmap-provider. Servers installed before surf-core 3.0 must remove the
+`surf-player-minestom`, `surf-transaction-minestom` and
+`surf-bitmap-provider-minestom` entries from `PLUGINS` and delete their jars from
+`plugins/` (see below). The internal plugins
 `dev.slne.minestom:surf-minestom-anticheat` and
 `dev.slne.surf.bb:surf-ban-bypass-minestom` are not in it: they are not migrated
 yet and need credentials (see [internal-plugins.md](internal-plugins.md)).
@@ -163,7 +167,7 @@ matching token, otherwise the install fails at that entry.
 |-------------------------|-----------------------|-------------------------------------------------|
 | `SERVER_JARFILE`        | `lobby.jar`           | File name of the lobby jar.                     |
 | `LOBBY_VERSION`         | `latest`              | `latest` or a version such as `2.0.0`.          |
-| `PLUGINS`               | the 11 public plugins | Per server; format above.                       |
+| `PLUGINS`               | the 9 public plugins  | Per server; format above.                       |
 | `MAVEN_REPO_USER`       | `pterodactyl`         | Read token name for reposilite `private`.       |
 | `MAVEN_REPO_TOKEN`      | empty                 | Read token secret for reposilite `private`.     |
 | `GITHUB_PACKAGES_USER`  | empty                 | GitHub user for GitHub Packages.                |
