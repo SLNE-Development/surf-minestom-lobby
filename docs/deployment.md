@@ -86,7 +86,7 @@ of:
 
 `github:` entries are for plugins that are not published to Maven: their
 repositories publish only the API there and attach the plugin jars to the
-GitHub release instead. This is the case for surf-lobby and surf-player.
+GitHub release instead. This is the case for surf-lobby.
 
 The default list:
 
@@ -94,22 +94,21 @@ The default list:
 dev.slne.surf.redis:surf-redis-minestom
 dev.slne.surf.rabbitmq:surf-rabbitmq-minestom
 dev.slne.surf.core:surf-core-minestom
-github:SLNE-Development/surf-player:surf-player-minestom
 dev.slne.surf.punish:surf-punish-minestom
 dev.slne.surf.jumppad:surf-jumppad-minestom
 dev.slne.surf.teleporter:surf-teleporter-minestom
 github:SLNE-Development/surf-lobby:surf-lobby-minestom
 ```
 
-- `surf-player-minestom` replaces the former chat, clan, content-creator,
-  friends, nametag, playtime, profile, queue, settings, social and tab plugins.
-  Its Maven artifact `dev.slne.surf.player:surf-player-minestom` stopped at
-  1.0.0; newer versions exist only as GitHub release assets, hence the
-  `github:` entry.
+- `surf-core-minestom` contains, since surf-core 3.0, the former surf-player
+  plugin (chat, clan, content-creator, friends, nametag, playtime, profile,
+  queue, settings, social and tab), surf-transaction and surf-bitmap-provider.
+  `surf-player-minestom` is therefore no longer listed; it must not run next to
+  `surf-core-minestom` 3.x.
 - `surf-lobby-minestom` (plugin id `surf-lobby-minestom`, Maven group
   `dev.slne.surf.lobby`) contains the lobby, parkour and trophies/cosmetics. It
-  requires `surf-rabbitmq-minestom`, `surf-redis-minestom`,
-  `surf-player-minestom` and `surf-core-minestom` (feature `transaction`,
+  requires `surf-rabbitmq-minestom`, `surf-redis-minestom` and
+  `surf-core-minestom` (former surf-player; feature `transaction` for the
   currency Funken) and
   talks to the [`surf-lobby-microservice`](#surf-lobby-microservice). Only
   `surf-lobby-api` is published to Maven; the plugin is the release asset
@@ -189,7 +188,7 @@ Jars in `plugins/` that are not listed are left untouched; apart from the
 entry is missing. To exclude a plugin from a server, remove its entry **and**
 delete `plugins/<artifact>-*.jar`. Plugins that another listed plugin requires
 cannot be removed alone: `surf-rabbitmq-minestom` and `surf-redis-minestom` are
-required by `surf-player-minestom`, for example, and the server refuses to start
+required by `surf-core-minestom`, for example, and the server refuses to start
 when a required plugin is missing (`requireAll`). To
 update, reinstall the server: pinned plugins stay, unpinned ones move to their
 newest release.
@@ -234,12 +233,14 @@ servers. In the panel, per lobby server:
 
 1. In `PLUGINS`, remove `dev.slne.surf.parkour:surf-parkour-minestom`,
    `dev.slne.surf.trophy:surf-trophy-minestom` and
-   `dev.slne.surf.lobby:surf-lobby-minestom`; replace
-   `dev.slne.surf.player:surf-player-minestom` with
-   `github:SLNE-Development/surf-player:surf-player-minestom`; add
-   `github:SLNE-Development/surf-lobby:surf-lobby-minestom`. Make sure
-   `surf-transaction-minestom`, `surf-rabbitmq-minestom` and
-   `surf-redis-minestom` are listed.
+   `dev.slne.surf.lobby:surf-lobby-minestom`, as well as every
+   `surf-player-minestom`, `surf-transaction-minestom` and
+   `surf-bitmap-provider-minestom` entry (all part of `surf-core-minestom` 3.x);
+   add `github:SLNE-Development/surf-lobby:surf-lobby-minestom`. Make sure
+   `dev.slne.surf.core:surf-core-minestom`, `surf-rabbitmq-minestom` and
+   `surf-redis-minestom` are listed, and delete the jars of the removed
+   surf-player, surf-transaction and surf-bitmap-provider plugins from
+   `plugins/` (the script only deletes the retired parkour and trophy jars).
 2. Deploy the [`surf-lobby-microservice`](#surf-lobby-microservice) first; the
    plugin needs it for parkour stats and cosmetics.
 3. Reinstall the server. The retired parkour and trophy jars are deleted, the
@@ -254,7 +255,7 @@ skins, and the cosmetic catalog, unlocks, outfits and purchases live in the
 `surf-lobby`). It is not part of this egg: it ships as the release asset
 `surf-lobby-microservice-<version>-all.jar` of
 [SLNE-Development/surf-lobby](https://github.com/SLNE-Development/surf-lobby)
-and is deployed like the other surf microservices (surf-player, surf-transaction),
+and is deployed like the other surf microservices (surf-core),
 once per network; several instances may run against the same database.
 
 | Variable                       | Default      | Notes                                                                                     |
