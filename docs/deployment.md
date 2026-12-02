@@ -244,7 +244,8 @@ servers. In the panel, per lobby server:
 
 ## surf-lobby-microservice
 
-The lobby plugin keeps no database connection of its own. Parkour runs and
+The lobby plugin keeps no database connection of its own (it does use Redis, see
+[below](#redis-shared-with-surf-web)). Parkour runs and
 skins, and the cosmetic catalog, unlocks, outfits and purchases live in the
 `surf-lobby-microservice`, which the plugin reaches over RabbitMQ (queue
 `surf-lobby`). It is not part of this egg: it ships as the release asset
@@ -257,12 +258,21 @@ once per network; several instances may run against the same database.
 |--------------------------------|--------------|-------------------------------------------------------------------------------------------|
 | `SURF_DATABASE_*`              | —            | Postgres connection of surf-database-r2dbc: `SURF_DATABASE_HOST`, `_PORT`, `_NAME`, `_USERNAME`, `_PASSWORD`, `_TYPE`, optional `_POOL_*`, `_LOG_LEVEL`. |
 | `SURF_RABBITMQ_*`              | —            | RabbitMQ connection: `SURF_RABBITMQ_HOST`, `_PORT`, `_USERNAME`, `_PASSWORD`, `_VHOST`, optional `_TIMEOUT`, `_REQUEST_TIMEOUT_SECONDS`, …. The same broker as the lobby servers. |
-| `SURF_LOBBY_SCHEMA_PARKOUR`    | `public`     | Schema of `parkour_runs` and `parkour_textures`. The default is where surf-parkour kept them, so existing stats are reused. Set it if the old surf-parkour microservice used another `SURF_DATABASE_SCHEMA`. |
-| `SURF_LOBBY_SCHEMA_COSMETICS`  | `surf-lobby` | Schema of the `cosmetic*` tables.                                                         |
+| `SURF_LOBBY_SCHEMA_PARKOUR`    | `surf-parkour` | Schema of `parkour_runs` and `parkour_textures`. The default is where the old surf-parkour microservice and surf-web keep them, so existing stats are reused. Override it only if the tables live somewhere other than `surf-parkour`. |
+| `SURF_LOBBY_SCHEMA_COSMETICS`  | `surf-lobby`   | Schema of the `cosmetic*` tables.                                                         |
 
 On start the microservice creates missing tables (existing ones are left as
 they are). The old surf-parkour and surf-trophy microservices are replaced by it
 and can be stopped once it runs; trophy data is not migrated automatically.
+
+### Redis shared with surf-web
+
+surf-web publishes cosmetic changes on the Redis pub/sub channels
+`surf-lobby:cosmetic:catalog-changed` (catalog edits) and
+`surf-lobby:cosmetic:player-changed` (changes to a player's cosmetics). The lobby
+servers receive them through `surf-redis-minestom`. The lobby servers and the
+surf-web panel must therefore use the same Redis; otherwise changes made in
+surf-web only reach the lobby after a restart or `/surflobby cosmetic reload`.
 
 ## Lobby world for plugins
 
