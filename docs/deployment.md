@@ -77,30 +77,69 @@ breaks. Pterodactyl stores the value per server when the server is created, so
 a later change of the egg default only reaches new servers. An entry is one
 of:
 
-| Entry                    | Meaning                                                           |
-|--------------------------|-------------------------------------------------------------------|
-| `group:artifact`         | The newest release. Replaced by a newer one on every (re)install. |
-| `group:artifact:version` | Exactly this version. Never updated.                              |
+| Entry                                 | Meaning                                                                         |
+|---------------------------------------|---------------------------------------------------------------------------------|
+| `group:artifact`                      | The newest release from a Maven repository. Replaced on every (re)install.      |
+| `group:artifact:version`              | Exactly this version from a Maven repository. Never updated.                    |
+| `github:owner/repo:artifact`          | The `-all` jar of the latest GitHub release of `owner/repo`. Replaced on every (re)install. |
+| `github:owner/repo:artifact:version`  | The `-all` jar of GitHub release `v<version>` (`1.0.4` and `v1.0.4` both work). Never updated. |
 
-The default lists the 9 public surf plugins of the former bundled build, for
-example `dev.slne.surf.core:surf-core-minestom`, which since surf-core 3.0 also
-contains the former surf-player plugin (chat, clan, content-creator, friends,
-nametag, playtime, profile, queue, settings, social and tab), surf-transaction
-and surf-bitmap-provider. Servers installed before surf-core 3.0 must remove the
-`surf-player-minestom`, `surf-transaction-minestom` and
-`surf-bitmap-provider-minestom` entries from `PLUGINS` and delete their jars from
-`plugins/` (see below). The internal plugins
-`dev.slne.minestom:surf-minestom-anticheat` and
-`dev.slne.surf.bb:surf-ban-bypass-minestom` are not in it: they are not migrated
-yet and need credentials (see [internal-plugins.md](internal-plugins.md)).
+`github:` entries are for plugins that are not published to Maven: their
+repositories publish only the API there and attach the plugin jars to the
+GitHub release instead. This is the case for surf-lobby and surf-player.
 
-> **Known blocker: trophy.** `surf-lobby-minestom` requires
-> `surf-trophy-minestom`, which is in the default list. surf-trophy 1.3.6 is not
-> migrated yet, so no jar with a `minestom-plugin.json` exists and the install
-> fails at this entry until a `surf-trophy-minestom` release is published. The
-> failure is intended; it is not hidden by removing the entry.
+The default list:
 
-On every install the script walks the list in order:
+```
+dev.slne.surf.redis:surf-redis-minestom
+dev.slne.surf.rabbitmq:surf-rabbitmq-minestom
+dev.slne.surf.core:surf-core-minestom
+github:SLNE-Development/surf-player:surf-player-minestom
+dev.slne.surf.punish:surf-punish-minestom
+dev.slne.surf.bitmap:surf-bitmap-provider-minestom
+dev.slne.surf.transaction:surf-transaction-minestom
+dev.slne.surf.jumppad:surf-jumppad-minestom
+dev.slne.surf.teleporter:surf-teleporter-minestom
+github:SLNE-Development/surf-lobby:surf-lobby-minestom
+```
+
+- `surf-player-minestom` replaces the former chat, clan, content-creator,
+  friends, nametag, playtime, profile, queue, settings, social and tab plugins.
+  Its Maven artifact `dev.slne.surf.player:surf-player-minestom` stopped at
+  1.0.0; newer versions exist only as GitHub release assets, hence the
+  `github:` entry.
+- `surf-lobby-minestom` (plugin id `surf-lobby-minestom`, Maven group
+  `dev.slne.surf.lobby`) contains the lobby, parkour and trophies/cosmetics. It
+  requires `surf-rabbitmq-minestom`, `surf-redis-minestom`,
+  `surf-player-minestom` and `surf-transaction-minestom` (currency Funken) and
+  talks to the [`surf-lobby-microservice`](#surf-lobby-microservice). Only
+  `surf-lobby-api` is published to Maven; the plugin is the release asset
+  `surf-lobby-minestom-<version>-all.jar`. The Maven artifact
+  `dev.slne.surf.lobby:surf-lobby-minestom` stops at 3.1.24, the old plugin
+  that still requires surf-parkour and surf-trophy; do not list it.
+- The internal plugins `dev.slne.minestom:surf-minestom-anticheat` and
+  `dev.slne.surf.bb:surf-ban-bypass-minestom` are not in it: they are not
+  migrated yet and need credentials (see [internal-plugins.md](internal-plugins.md)).
+
+> **Known blocker: surf-lobby release.** Until the surf-lobby monorepo is
+> released, the latest surf-lobby GitHub release (v3.1.24) has no
+> `surf-lobby-minestom-*-all.jar` asset, so the install fails at that entry on a
+> server that does not have `plugins/surf-lobby-minestom-3.1.24.jar` yet. The
+> failure is intended; it is not hidden by removing the entry or by falling back
+> to the old Maven artifact.
+
+#### Retired plugins
+
+`surf-parkour-minestom` and `surf-trophy-minestom` are retired: parkour and
+trophies are part of `surf-lobby-minestom` now. The install script deletes every
+jar in `plugins/` whose plugin id is one of them (`RETIRED_PLUGIN_IDS` in
+`install.sh`) before it installs the list, so existing servers lose them on
+their next reinstall without manual clean-up. An entry for a retired plugin
+fails the install. Their data directories (`plugins/surf-parkour-minestom/`,
+`plugins/surf-trophy-minestom/`) are left alone; the parkour config moves to
+`parkour/parkours.yml` in the data directory of `surf-lobby-minestom`.
+
+On every install the script walks the list in order. For a Maven entry:
 
 1. It resolves the version, per repository. For `group:artifact` this is
    `<release>` of the `maven-metadata.xml`; without a `<release>` it is the
@@ -129,17 +168,26 @@ name, so it is downloaded and replaces the old build; the same build is skipped.
 A pinned `-SNAPSHOT` version is therefore pinned to the snapshot line, not to one
 build.
 
+For a `github:` entry the version is the tag of the release: without a pinned
+version the script follows the redirect of
+`https://github.com/<owner>/<repo>/releases/latest` (the web redirect, not the
+API, so there is no rate limit) to `/releases/tag/<tag>` and strips a leading
+`v`. It downloads `https://github.com/<owner>/<repo>/releases/download/<tag>/<artifact>-<version>-all.jar`
+without credentials (public repositories only) and continues with steps 4 and 5
+above. A release without that asset fails the entry; there is no other source.
+
 A listed plugin that cannot be installed fails the install. The message names the
 plugin and the status of every repository that was tried, or the failed file
 operation. All entries are attempted before the install fails, so one run reports
 every problem.
 
-Jars in `plugins/` that are not listed are left untouched; the script never
-deletes a jar because its entry is missing. To exclude a plugin from a server,
-remove its entry **and** delete `plugins/<artifact>-*.jar`. Plugins that another
-listed plugin requires cannot be removed alone: `surf-rabbitmq-minestom` and
-`surf-redis-minestom` are required by `surf-core-minestom`, for example, and the
-server refuses to start when a required plugin is missing (`requireAll`). To
+Jars in `plugins/` that are not listed are left untouched; apart from the
+[retired plugins](#retired-plugins) the script never deletes a jar because its
+entry is missing. To exclude a plugin from a server, remove its entry **and**
+delete `plugins/<artifact>-*.jar`. Plugins that another listed plugin requires
+cannot be removed alone: `surf-rabbitmq-minestom` and `surf-redis-minestom` are
+required by `surf-player-minestom`, for example, and the server refuses to start
+when a required plugin is missing (`requireAll`). To
 update, reinstall the server: pinned plugins stay, unpinned ones move to their
 newest release.
 
@@ -167,7 +215,7 @@ matching token, otherwise the install fails at that entry.
 |-------------------------|-----------------------|-------------------------------------------------|
 | `SERVER_JARFILE`        | `lobby.jar`           | File name of the lobby jar.                     |
 | `LOBBY_VERSION`         | `latest`              | `latest` or a version such as `2.0.0`.          |
-| `PLUGINS`               | the 9 public plugins  | Per server; format above.                       |
+| `PLUGINS`               | the default list      | Per server; format and list above.              |
 | `MAVEN_REPO_USER`       | `pterodactyl`         | Read token name for reposilite `private`.       |
 | `MAVEN_REPO_TOKEN`      | empty                 | Read token secret for reposilite `private`.     |
 | `GITHUB_PACKAGES_USER`  | empty                 | GitHub user for GitHub Packages.                |
@@ -175,6 +223,66 @@ matching token, otherwise the install fails at that entry.
 
 The egg in the repository has empty token defaults. Set the tokens in the
 panel, never in the committed JSON.
+
+### Switching an existing server to the surf-lobby monorepo
+
+`PLUGINS` is stored per server, so the new default does not reach existing
+servers. In the panel, per lobby server:
+
+1. In `PLUGINS`, remove `dev.slne.surf.parkour:surf-parkour-minestom`,
+   `dev.slne.surf.trophy:surf-trophy-minestom` and
+   `dev.slne.surf.lobby:surf-lobby-minestom`; replace
+   `dev.slne.surf.player:surf-player-minestom` with
+   `github:SLNE-Development/surf-player:surf-player-minestom`; add
+   `github:SLNE-Development/surf-lobby:surf-lobby-minestom`. Make sure
+   `surf-transaction-minestom`, `surf-rabbitmq-minestom` and
+   `surf-redis-minestom` are listed.
+2. Deploy the [`surf-lobby-microservice`](#surf-lobby-microservice) first; the
+   plugin needs it for parkour stats and cosmetics.
+3. Reinstall the server. The retired parkour and trophy jars are deleted, the
+   old `surf-lobby-minestom-3.1.24.jar` is replaced through its plugin id.
+
+## surf-lobby-microservice
+
+The lobby plugin keeps no database connection of its own. Parkour runs and
+skins, and the cosmetic catalog, unlocks, outfits and purchases live in the
+`surf-lobby-microservice`, which the plugin reaches over RabbitMQ (queue
+`surf-lobby`). It is not part of this egg: it ships as the release asset
+`surf-lobby-microservice-<version>-all.jar` of
+[SLNE-Development/surf-lobby](https://github.com/SLNE-Development/surf-lobby)
+and is deployed like the other surf microservices (surf-player, surf-transaction),
+once per network; several instances may run against the same database.
+
+| Variable                       | Default      | Notes                                                                                     |
+|--------------------------------|--------------|-------------------------------------------------------------------------------------------|
+| `SURF_DATABASE_*`              | —            | Postgres connection of surf-database-r2dbc: `SURF_DATABASE_HOST`, `_PORT`, `_NAME`, `_USERNAME`, `_PASSWORD`, `_TYPE`, optional `_POOL_*`, `_LOG_LEVEL`. |
+| `SURF_RABBITMQ_*`              | —            | RabbitMQ connection: `SURF_RABBITMQ_HOST`, `_PORT`, `_USERNAME`, `_PASSWORD`, `_VHOST`, optional `_TIMEOUT`, `_REQUEST_TIMEOUT_SECONDS`, …. The same broker as the lobby servers. |
+| `SURF_LOBBY_SCHEMA_PARKOUR`    | `public`     | Schema of `parkour_runs` and `parkour_textures`. The default is where surf-parkour kept them, so existing stats are reused. Set it if the old surf-parkour microservice used another `SURF_DATABASE_SCHEMA`. |
+| `SURF_LOBBY_SCHEMA_COSMETICS`  | `surf-lobby` | Schema of the `cosmetic*` tables.                                                         |
+
+On start the microservice creates missing tables (existing ones are left as
+they are). The old surf-parkour and surf-trophy microservices are replaced by it
+and can be stopped once it runs; trophy data is not migrated automatically.
+
+## Lobby world for plugins
+
+The server creates exactly one instance, the lobby world, before it loads any
+plugin (`ServerLifecycle.startCore` runs `LobbyWorldService` before the surf api
+enables the plugins), and every player spawns in it. Plugins find it like this:
+
+- Tag `Tag.String("surf_lobby_world_key")` on the instance, value
+  `surf:<world.database-key>` (default `surf:lobby`). Parse it with `Key.key`;
+  `value()` is the world name (`lobby`). The server sets it when it builds the
+  instance (`world-key.kt`); the tag name and value format are a contract and
+  stay stable. surf-jumppad, surf-teleporter and surf-parkour read it.
+- Lookup: `MinecraftServer.getInstanceManager().instances.first { it.getTag(tag) != null }`.
+  It is available from the plugin's load phase on, before the server accepts
+  players.
+- The instance is registered with the `InstanceManager` and is never replaced
+  while the server runs; a newly uploaded world is loaded on the next start.
+- The dimension type and the instance's `dimensionName` are `surf:space_lobby`
+  (the lobby's own space dimension, derived from the overworld). That is not the
+  world key and should not be used to identify the world.
 
 ## surf-api update check
 

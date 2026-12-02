@@ -62,7 +62,9 @@ newest build.
 1. Make sure the plugin is built as a `SurfMinestomPlugin` (see above) and
    publishes a fat jar `<artifact>-<version>-all.jar` that bundles its
    libraries, but not surf-api or Minestom.
-2. Add `group:artifact` to `PLUGINS` of every server that needs it. Changing
+2. Add `group:artifact` to `PLUGINS` of every server that needs it, or
+   `github:owner/repo:artifact` if the plugin is only attached to the GitHub
+   releases of a public repository (see [deployment.md](deployment.md#plugins)). Changing
    the egg default only affects servers created afterwards: Pterodactyl stores
    each variable per server when the server is created. No change to the lobby
    build is needed.
