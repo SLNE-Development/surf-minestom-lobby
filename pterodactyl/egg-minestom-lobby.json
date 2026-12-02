@@ -62,7 +62,7 @@
             "name": "Plugins",
             "description": "Plugins the install script puts into plugins/, separated by commas, spaces or line breaks. 'group:artifact' installs the newest release from Maven and updates it on every reinstall, 'group:artifact:version' pins that version. 'github:owner/repo:artifact' installs the -all jar of the latest GitHub release of owner/repo, 'github:owner/repo:artifact:version' pins release v<version>. Plugins that are not listed are left untouched, except the retired surf-parkour-minestom and surf-trophy-minestom, which are deleted.",
             "env_variable": "PLUGINS",
-            "default_value": "dev.slne.surf.redis:surf-redis-minestom, dev.slne.surf.rabbitmq:surf-rabbitmq-minestom, dev.slne.surf.core:surf-core-minestom, github:SLNE-Development/surf-player:surf-player-minestom, dev.slne.surf.punish:surf-punish-minestom, dev.slne.surf.bitmap:surf-bitmap-provider-minestom, dev.slne.surf.transaction:surf-transaction-minestom, dev.slne.surf.jumppad:surf-jumppad-minestom, dev.slne.surf.teleporter:surf-teleporter-minestom, github:SLNE-Development/surf-lobby:surf-lobby-minestom",
+            "default_value": "dev.slne.surf.redis:surf-redis-minestom, dev.slne.surf.rabbitmq:surf-rabbitmq-minestom, dev.slne.surf.core:surf-core-minestom, github:SLNE-Development/surf-player:surf-player-minestom, dev.slne.surf.punish:surf-punish-minestom, dev.slne.surf.jumppad:surf-jumppad-minestom, dev.slne.surf.teleporter:surf-teleporter-minestom, github:SLNE-Development/surf-lobby:surf-lobby-minestom",
             "user_viewable": true,
             "user_editable": true,
             "rules": "nullable|string|max:4000",

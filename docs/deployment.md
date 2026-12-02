@@ -96,8 +96,6 @@ dev.slne.surf.rabbitmq:surf-rabbitmq-minestom
 dev.slne.surf.core:surf-core-minestom
 github:SLNE-Development/surf-player:surf-player-minestom
 dev.slne.surf.punish:surf-punish-minestom
-dev.slne.surf.bitmap:surf-bitmap-provider-minestom
-dev.slne.surf.transaction:surf-transaction-minestom
 dev.slne.surf.jumppad:surf-jumppad-minestom
 dev.slne.surf.teleporter:surf-teleporter-minestom
 github:SLNE-Development/surf-lobby:surf-lobby-minestom
@@ -111,7 +109,8 @@ github:SLNE-Development/surf-lobby:surf-lobby-minestom
 - `surf-lobby-minestom` (plugin id `surf-lobby-minestom`, Maven group
   `dev.slne.surf.lobby`) contains the lobby, parkour and trophies/cosmetics. It
   requires `surf-rabbitmq-minestom`, `surf-redis-minestom`,
-  `surf-player-minestom` and `surf-transaction-minestom` (currency Funken) and
+  `surf-player-minestom` and `surf-core-minestom` (feature `transaction`,
+  currency Funken) and
   talks to the [`surf-lobby-microservice`](#surf-lobby-microservice). Only
   `surf-lobby-api` is published to Maven; the plugin is the release asset
   `surf-lobby-minestom-<version>-all.jar`. The Maven artifact
@@ -120,6 +119,10 @@ github:SLNE-Development/surf-lobby:surf-lobby-minestom
 - The internal plugins `dev.slne.minestom:surf-minestom-anticheat` and
   `dev.slne.surf.bb:surf-ban-bypass-minestom` are not in it: they are not
   migrated yet and need credentials (see [internal-plugins.md](internal-plugins.md)).
+- `surf-transaction-minestom` and `surf-bitmap-provider-minestom` are no longer
+  listed: since surf-core 3.0 both are part of `surf-core-minestom`. Servers
+  installed before must remove their entries from `PLUGINS` and delete their
+  jars from `plugins/`.
 
 > **Known blocker: surf-lobby release.** Until the surf-lobby monorepo is
 > released, the latest surf-lobby GitHub release (v3.1.24) has no
