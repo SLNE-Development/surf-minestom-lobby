@@ -9,10 +9,19 @@
 # PLUGINS                -> list separated by commas, spaces or newlines. Entries:
 #   group:artifact          newest release of the plugin; replaced on every (re)install
 #   group:artifact:version  pinned version; never updated
+#   github:owner/repo:artifact          the -all jar of the latest GitHub release of owner/repo
+#   github:owner/repo:artifact:version  the -all jar of GitHub release v<version>; never updated
 #
 # <artifact>-<version>-all.jar is downloaded and stored as plugins/<artifact>-<version>.jar. There
 # is no fallback to the thin jar, it lacks the libraries of the plugin. Jars that are not listed
-# stay untouched, except other jars of the same plugin id (minestom-plugin.json).
+# stay untouched, except other jars of the same plugin id (minestom-plugin.json) and jars of the
+# retired plugins in RETIRED_PLUGIN_IDS, which are deleted on every install, and of the plugins in
+# CORE3_MERGED_PLUGIN_IDS, which are deleted once surf-core-minestom 3.x is installed.
+#
+# github: entries are for plugins that are not published to a Maven repository but attached to
+# the GitHub release of their repository (for example surf-lobby-minestom, surf-player-minestom).
+# The release tag is v<version> and the asset is named <artifact>-<version>-all.jar. Only public
+# repositories are supported; the download needs no credentials.
 #
 # A -SNAPSHOT version (pinned, or the newest one of a plugin without any release) is resolved
 # through the version-level maven-metadata.xml to the timestamped build of the all jar and stored
@@ -90,13 +99,25 @@ REPO_USERS=("" "" "${MAVEN_REPO_USER:-pterodactyl}" "${GITHUB_PACKAGES_USER:-tok
 REPO_TOKENS=("" "" "${MAVEN_REPO_TOKEN:-}" "${GITHUB_PACKAGES_TOKEN:-}")
 REPO_SECURED=(0 0 1 1)
 
-# Runs curl against repository $1. The credentials are passed as a curl config on stdin so that
-# they never show up in a process list; curl drops them when a redirect leaves the host.
+# Plugins whose features moved into another plugin. Their jars are deleted on every install, so a
+# server that still has them in plugins/ does not load them next to their replacement, and an
+# entry for them fails the install.
+#   surf-parkour-minestom, surf-trophy-minestom -> parkour and trophies/cosmetics of surf-lobby-minestom
+RETIRED_PLUGIN_IDS=(surf-parkour-minestom surf-trophy-minestom)
+
+# Plugins that surf-core 3.0 merged into surf-core-minestom. They must not run next to
+# surf-core-minestom 3.x, but surf-core-minestom 2.x still needs them. So they are only deleted
+# (and their entries only fail the install) once plugins/ holds surf-core-minestom 3.x or newer.
+CORE3_MERGED_PLUGIN_IDS=(surf-player-minestom surf-transaction-minestom surf-bitmap-provider-minestom)
+
+# Runs curl against repository $1, or without credentials when $1 is empty. The credentials are
+# passed as a curl config on stdin so that they never show up in a process list; curl drops them
+# when a redirect leaves the host.
 repo_curl() {
     local index=$1 user token
     shift
 
-    if [[ -n "${REPO_TOKENS[index]}" ]]; then
+    if [[ -n "$index" && -n "${REPO_TOKENS[index]}" ]]; then
         user=${REPO_USERS[index]}
         token=${REPO_TOKENS[index]}
         user=${user//\\/\\\\}
@@ -109,8 +130,9 @@ repo_curl() {
     fi
 }
 
-# Downloads $2 with the credentials of repository $1 into $3 and prints the HTTP status ("000"
-# when the request itself failed). The output file is removed unless the status is 200.
+# Downloads $2 with the credentials of repository $1 (none when $1 is empty) into $3 and prints
+# the HTTP status ("000" when the request itself failed). The output file is removed unless the
+# status is 200.
 http_get() {
     local index=$1 url=$2 out=$3 status
 
@@ -163,6 +185,11 @@ plugin_id() {
     unzip -p "$1" minestom-plugin.json 2>/dev/null | jq -r '.id // empty' 2>/dev/null || true
 }
 
+# Prints the version from the minestom-plugin.json of a jar, or nothing if there is none.
+plugin_version() {
+    unzip -p "$1" minestom-plugin.json 2>/dev/null | jq -r '.version // empty' 2>/dev/null || true
+}
+
 # Deletes every jar in plugins/ except $2 whose plugin id is $1, whatever its file name is.
 # Fails as soon as a jar cannot be deleted.
 remove_same_id() {
@@ -183,6 +210,193 @@ fail_plugin() {
     printf '%s\n' "$1: $2" >"$WORK/tried"
 }
 
+# Stores the -all jar of entry $1 (artifact $2, file version $3) from source $4 as
+# plugins/<artifact>-<file version>.jar. $5 is the repository index for the credentials (empty for
+# none) and $6 the URL of the jar.
+#
+# Returns 0 when the jar is installed (or already was), 1 when the entry failed for good (the reason
+# is in $WORK/tried) and 2 when the source does not serve the jar; then $STORE_FAILURE holds the
+# reason and the caller may try another source. Like install_plugin it runs without errexit.
+store_plugin() {
+    local entry=$1 artifact=$2 file_version=$3 name=$4 index=$5 url=$6
+    local target="$PLUGIN_DIR/$artifact-$file_version.jar"
+    local part="$PLUGIN_DIR/.$artifact-$file_version.jar.part"
+    local id status
+
+    STORE_FAILURE=""
+
+    # An installed jar without a readable id counts as damaged and is downloaded again.
+    if [[ -f "$target" ]]; then
+        id=$(plugin_id "$target")
+
+        if [[ -n "$id" ]]; then
+            echo "  $artifact-$file_version.jar is already installed"
+
+            remove_same_id "$id" "$target" || {
+                fail_plugin "$entry" "could not remove older jars with the id $id"
+                return 1
+            }
+
+            return 0
+        fi
+    fi
+
+    # Every surf plugin publishes a fat jar (-all) that bundles its libraries. A thin jar of the
+    # same version is not a valid install.
+    status=$(http_get "$index" "$url" "$part")
+
+    if [[ "$status" != "200" ]]; then
+        STORE_FAILURE="HTTP $status"
+        return 2
+    fi
+
+    if [[ ! -s "$part" ]]; then
+        rm -f "$part"
+        STORE_FAILURE="empty response"
+        return 2
+    fi
+
+    id=$(plugin_id "$part")
+
+    if [[ -z "$id" ]]; then
+        rm -f "$part"
+        fail_plugin "$entry" "the jar from $name has no minestom-plugin.json with an id"
+        return 1
+    fi
+
+    if is_retired "$id"; then
+        rm -f "$part"
+        fail_plugin "$entry" "the jar from $name is the retired plugin $id"
+        return 1
+    fi
+
+    mv -f "$part" "$target" || {
+        rm -f "$part"
+        fail_plugin "$entry" "could not move the jar from $name to $target"
+        return 1
+    }
+
+    echo "  installed $artifact-$file_version.jar (id $id, from $name)"
+
+    # Other jars of the same plugin are replaced, whatever their file name is.
+    remove_same_id "$id" "$target" || {
+        fail_plugin "$entry" "installed $target but could not remove older jars with the id $id"
+        return 1
+    }
+
+    return 0
+}
+
+# Succeeds when plugin id $1 is in RETIRED_PLUGIN_IDS.
+is_retired() {
+    local retired
+
+    for retired in "${RETIRED_PLUGIN_IDS[@]}"; do
+        [[ "$1" == "$retired" ]] && return 0
+    done
+
+    return 1
+}
+
+# Deletes every jar in plugins/ whose plugin id is retired. Fails as soon as a jar cannot be deleted.
+remove_retired() {
+    local jar id
+
+    for jar in "$PLUGIN_DIR"/*.jar; do
+        [[ -f "$jar" ]] || continue
+        id=$(plugin_id "$jar")
+
+        if [[ -n "$id" ]] && is_retired "$id"; then
+            echo "  removing ${jar##*/} (retired plugin $id)"
+            rm -f "$jar" || return 1
+        fi
+    done
+}
+
+# Succeeds when plugin id $1 is in CORE3_MERGED_PLUGIN_IDS.
+is_core3_merged() {
+    local merged
+
+    for merged in "${CORE3_MERGED_PLUGIN_IDS[@]}"; do
+        [[ "$1" == "$merged" ]] && return 0
+    done
+
+    return 1
+}
+
+# Succeeds when plugins/ holds surf-core-minestom with a major version of 3 or higher.
+has_core3() {
+    local jar version
+
+    for jar in "$PLUGIN_DIR"/*.jar; do
+        [[ -f "$jar" && "$(plugin_id "$jar")" == "surf-core-minestom" ]] || continue
+        version=$(plugin_version "$jar")
+
+        [[ "${version%%.*}" =~ ^[0-9]+$ ]] && ((${version%%.*} >= 3)) && return 0
+    done
+
+    return 1
+}
+
+# Deletes every jar in plugins/ whose plugin id was merged into surf-core-minestom 3.x. Fails as
+# soon as a jar cannot be deleted.
+remove_core3_merged() {
+    local jar id
+
+    for jar in "$PLUGIN_DIR"/*.jar; do
+        [[ -f "$jar" ]] || continue
+        id=$(plugin_id "$jar")
+
+        if [[ -n "$id" ]] && is_core3_merged "$id"; then
+            echo "  removing ${jar##*/} ($id is part of surf-core-minestom 3.x)"
+            rm -f "$jar" || return 1
+        fi
+    done
+}
+
+# Installs a github:owner/repo:artifact[:version] entry from the GitHub release of owner/repo.
+# Writes the reason to $WORK/tried when it fails. Runs without errexit, see install_plugin.
+install_github_plugin() {
+    local entry=$1
+    local spec repo artifact pinned="" tag version location
+    spec=${entry#github:}
+    IFS=: read -r repo artifact pinned <<<"$spec"
+
+    if [[ -n "$pinned" ]]; then
+        version=${pinned#v}
+        tag="v$version"
+    else
+        # github.com/<repo>/releases/latest redirects to .../releases/tag/<tag> of the release
+        # marked as latest. The web redirect has no API rate limit.
+        location=$(curl -sS -o /dev/null --retry 3 --retry-delay 2 --connect-timeout 15 \
+            --max-time 60 -w '%{redirect_url}' "https://github.com/$repo/releases/latest") || location=""
+
+        if [[ "$location" != */releases/tag/* ]]; then
+            fail_plugin "$entry" "github.com/$repo has no latest release"
+            return 1
+        fi
+
+        tag=${location##*/releases/tag/}
+        version=${tag#v}
+    fi
+
+    if [[ ! "$version" =~ ^[A-Za-z0-9._+-]+$ ]]; then
+        fail_plugin "$entry" "unusable version '$version' (release $tag of $repo)"
+        return 1
+    fi
+
+    store_plugin "$entry" "$artifact" "$version" "github $repo $tag" "" \
+        "https://github.com/$repo/releases/download/$tag/$artifact-$version-all.jar"
+
+    case $? in
+        0) return 0 ;;
+        1) return 1 ;;
+    esac
+
+    fail_plugin "$entry" "release $tag of github.com/$repo has no asset $artifact-$version-all.jar ($STORE_FAILURE)"
+    return 1
+}
+
 # Installs one list entry. Writes the reason to $WORK/tried when it fails. The function is called
 # as the condition of an if, which disables errexit inside it, so every command that matters
 # is checked explicitly.
@@ -192,7 +406,7 @@ install_plugin() {
     IFS=: read -r group artifact pinned <<<"$entry"
 
     local base_path="${group//./\/}/$artifact"
-    local tried=() index name url version file_version part target status id
+    local tried=() index name url version file_version status
 
     for index in "${!REPO_NAMES[@]}"; do
         name=${REPO_NAMES[index]}
@@ -246,63 +460,15 @@ install_plugin() {
             fi
         fi
 
-        target="$PLUGIN_DIR/$artifact-$file_version.jar"
+        store_plugin "$entry" "$artifact" "$file_version" "$name" "$index" \
+            "$url/$version/$artifact-$file_version-all.jar"
 
-        # An installed jar without a readable id counts as damaged and is downloaded again.
-        if [[ -f "$target" ]]; then
-            id=$(plugin_id "$target")
+        case $? in
+            0) return 0 ;;
+            1) return 1 ;;
+        esac
 
-            if [[ -n "$id" ]]; then
-                echo "  $artifact-$file_version.jar is already installed"
-
-                remove_same_id "$id" "$target" || {
-                    fail_plugin "$entry" "could not remove older jars with the id $id"
-                    return 1
-                }
-
-                return 0
-            fi
-        fi
-
-        # Every surf plugin publishes a fat jar (-all) that bundles its libraries. A thin jar of the
-        # same version is not a valid install.
-        part="$PLUGIN_DIR/.$artifact-$file_version.jar.part"
-        status=$(http_get "$index" "$url/$version/$artifact-$file_version-all.jar" "$part")
-
-        if [[ "$status" != "200" ]]; then
-            tried+=("$name: HTTP $status")
-            continue
-        fi
-
-        if [[ ! -s "$part" ]]; then
-            rm -f "$part"
-            tried+=("$name: empty response")
-            continue
-        fi
-
-        id=$(plugin_id "$part")
-
-        if [[ -z "$id" ]]; then
-            rm -f "$part"
-            fail_plugin "$entry" "the jar from $name has no minestom-plugin.json with an id"
-            return 1
-        fi
-
-        mv -f "$part" "$target" || {
-            rm -f "$part"
-            fail_plugin "$entry" "could not move the jar from $name to $target"
-            return 1
-        }
-
-        echo "  installed $artifact-$file_version.jar (id $id, from $name)"
-
-        # Other jars of the same plugin are replaced, whatever their file name is.
-        remove_same_id "$id" "$target" || {
-            fail_plugin "$entry" "installed $target but could not remove older jars with the id $id"
-            return 1
-        }
-
-        return 0
+        tried+=("$name: $STORE_FAILURE")
     done
 
     local summary="" item
@@ -316,6 +482,11 @@ install_plugin() {
 
 mkdir -p "$PLUGIN_DIR"
 
+remove_retired || {
+    echo "Could not remove the retired plugins (${RETIRED_PLUGIN_IDS[*]}) from $PLUGIN_DIR/" >&2
+    exit 1
+}
+
 # Commas, tabs and line breaks separate entries like spaces do.
 PLUGIN_ENTRIES=()
 read -r -a PLUGIN_ENTRIES <<<"$(printf '%s' "${PLUGINS:-}" | tr ',\t\r\n' '    ')" || true
@@ -328,19 +499,43 @@ fi
 echo "Installing ${#PLUGIN_ENTRIES[@]} plugins into $PLUGIN_DIR/"
 
 FAILURES=()
+MERGED_ENTRIES=()
 for entry in "${PLUGIN_ENTRIES[@]}"; do
-    if [[ ! "$entry" =~ ^[A-Za-z0-9._-]+:[A-Za-z0-9._-]+(:[A-Za-z0-9._+-]+)?$ ]]; then
-        FAILURES+=("$entry: expected group:artifact or group:artifact:version")
+    if [[ "$entry" =~ ^github:[A-Za-z0-9._-]+/[A-Za-z0-9._-]+:([A-Za-z0-9._-]+)(:[A-Za-z0-9._+-]+)?$ ]]; then
+        installer=install_github_plugin
+    elif [[ "$entry" != github:* && "$entry" =~ ^[A-Za-z0-9._-]+:([A-Za-z0-9._-]+)(:[A-Za-z0-9._+-]+)?$ ]]; then
+        installer=install_plugin
+    else
+        FAILURES+=("$entry: expected group:artifact[:version] or github:owner/repo:artifact[:version]")
         continue
+    fi
+
+    if is_retired "${BASH_REMATCH[1]}"; then
+        FAILURES+=("$entry: ${BASH_REMATCH[1]} is retired (now part of surf-lobby-minestom), remove the entry")
+        continue
+    fi
+
+    # Installed like any other entry; whether it is still valid depends on the surf-core version,
+    # which is only known once the whole list is installed.
+    if is_core3_merged "${BASH_REMATCH[1]}"; then
+        MERGED_ENTRIES+=("$entry")
     fi
 
     echo "$entry"
     rm -f "$WORK/tried"
 
-    if ! install_plugin "$entry"; then
+    if ! "$installer" "$entry"; then
         FAILURES+=("$(cat "$WORK/tried" 2>/dev/null || printf '%s: failed' "$entry")")
     fi
 done
+
+if has_core3; then
+    remove_core3_merged || FAILURES+=("could not remove the plugins merged into surf-core-minestom 3.x (${CORE3_MERGED_PLUGIN_IDS[*]})")
+
+    for entry in "${MERGED_ENTRIES[@]}"; do
+        FAILURES+=("$entry: part of surf-core-minestom 3.x, remove the entry")
+    done
+fi
 
 if [[ ${#FAILURES[@]} -gt 0 ]]; then
     echo >&2
