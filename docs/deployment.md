@@ -103,13 +103,18 @@ github:SLNE-Development/surf-lobby:surf-lobby-minestom
 - `surf-core-minestom` contains, since surf-core 3.0, the former surf-player
   plugin (chat, clan, content-creator, friends, nametag, playtime, profile,
   queue, settings, social and tab), surf-transaction and surf-bitmap-provider.
-  `surf-player-minestom` is therefore no longer listed; it must not run next to
-  `surf-core-minestom` 3.x.
+  `surf-player-minestom`, `surf-transaction-minestom` and
+  `surf-bitmap-provider-minestom` are therefore no longer listed; they must not
+  run next to `surf-core-minestom` 3.x. The install script removes them once
+  surf-core 3.x is installed (see [Plugins merged into surf-core 3.0](#plugins-merged-into-surf-core-30)).
+  Until surf-core 3.0.0 is released, the unpinned entry still resolves the 2.x
+  line, which needs those plugins: reinstall only after the surf-core 3.0.0
+  release.
 - `surf-lobby-minestom` (plugin id `surf-lobby-minestom`, Maven group
   `dev.slne.surf.lobby`) contains the lobby, parkour and trophies/cosmetics. It
   requires `surf-rabbitmq-minestom`, `surf-redis-minestom` and
-  `surf-core-minestom` (former surf-player; feature `transaction` for the
-  currency Funken) and
+  `surf-core-minestom` 3.x (former surf-player; feature `transaction` for the
+  currency Funken; Tebex credits Funken with `/surfcore transaction deposit …`) and
   talks to the [`surf-lobby-microservice`](#surf-lobby-microservice). Only
   `surf-lobby-api` is published to Maven; the plugin is the release asset
   `surf-lobby-minestom-<version>-all.jar`. The Maven artifact
@@ -118,10 +123,6 @@ github:SLNE-Development/surf-lobby:surf-lobby-minestom
 - The internal plugins `dev.slne.minestom:surf-minestom-anticheat` and
   `dev.slne.surf.bb:surf-ban-bypass-minestom` are not in it: they are not
   migrated yet and need credentials (see [internal-plugins.md](internal-plugins.md)).
-- `surf-transaction-minestom` and `surf-bitmap-provider-minestom` are no longer
-  listed: since surf-core 3.0 both are part of `surf-core-minestom`. Servers
-  installed before must remove their entries from `PLUGINS` and delete their
-  jars from `plugins/`.
 
 > **Known blocker: surf-lobby release.** Until the surf-lobby monorepo is
 > released, the latest surf-lobby GitHub release (v3.1.24) has no
@@ -140,6 +141,18 @@ their next reinstall without manual clean-up. An entry for a retired plugin
 fails the install. Their data directories (`plugins/surf-parkour-minestom/`,
 `plugins/surf-trophy-minestom/`) are left alone; the parkour config moves to
 `parkour/parkours.yml` in the data directory of `surf-lobby-minestom`.
+
+#### Plugins merged into surf-core 3.0
+
+`surf-player-minestom`, `surf-transaction-minestom` and
+`surf-bitmap-provider-minestom` are part of `surf-core-minestom` since 3.0
+(`CORE3_MERGED_PLUGIN_IDS` in `install.sh`). surf-core 2.x still needs them, so
+the script removes them only conditionally: after it has installed the list,
+if `plugins/` holds a `surf-core-minestom` jar whose `minestom-plugin.json`
+version is 3 or higher, it deletes every jar with one of these plugin ids and
+fails the install for each of them that is still listed in `PLUGINS`. With
+surf-core 2.x nothing is deleted. Existing servers therefore need no manual jar
+clean-up; only their `PLUGINS` entries have to go.
 
 On every install the script walks the list in order. For a Maven entry:
 
@@ -184,8 +197,9 @@ operation. All entries are attempted before the install fails, so one run report
 every problem.
 
 Jars in `plugins/` that are not listed are left untouched; apart from the
-[retired plugins](#retired-plugins) the script never deletes a jar because its
-entry is missing. To exclude a plugin from a server, remove its entry **and**
+[retired plugins](#retired-plugins) and the
+[plugins merged into surf-core 3.0](#plugins-merged-into-surf-core-30) the script
+never deletes a jar because its entry is missing. To exclude a plugin from a server, remove its entry **and**
 delete `plugins/<artifact>-*.jar`. Plugins that another listed plugin requires
 cannot be removed alone: `surf-rabbitmq-minestom` and `surf-redis-minestom` are
 required by `surf-core-minestom`, for example, and the server refuses to start
@@ -238,13 +252,14 @@ servers. In the panel, per lobby server:
    `surf-bitmap-provider-minestom` entry (all part of `surf-core-minestom` 3.x);
    add `github:SLNE-Development/surf-lobby:surf-lobby-minestom`. Make sure
    `dev.slne.surf.core:surf-core-minestom`, `surf-rabbitmq-minestom` and
-   `surf-redis-minestom` are listed, and delete the jars of the removed
-   surf-player, surf-transaction and surf-bitmap-provider plugins from
-   `plugins/` (the script only deletes the retired parkour and trophy jars).
+   `surf-redis-minestom` are listed. The jars do not have to be deleted by hand.
 2. Deploy the [`surf-lobby-microservice`](#surf-lobby-microservice) first; the
    plugin needs it for parkour stats and cosmetics.
-3. Reinstall the server. The retired parkour and trophy jars are deleted, the
-   old `surf-lobby-minestom-3.1.24.jar` is replaced through its plugin id.
+3. Reinstall the server, after the surf-core 3.0.0 and surf-lobby monorepo
+   releases. The retired parkour and trophy jars are deleted, so are the
+   surf-player, surf-transaction and surf-bitmap-provider jars once surf-core
+   3.x is installed, and the old `surf-lobby-minestom-3.1.24.jar` is replaced
+   through its plugin id.
 
 ## surf-lobby-microservice
 

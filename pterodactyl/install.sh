@@ -15,7 +15,8 @@
 # <artifact>-<version>-all.jar is downloaded and stored as plugins/<artifact>-<version>.jar. There
 # is no fallback to the thin jar, it lacks the libraries of the plugin. Jars that are not listed
 # stay untouched, except other jars of the same plugin id (minestom-plugin.json) and jars of the
-# retired plugins in RETIRED_PLUGIN_IDS, which are deleted on every install.
+# retired plugins in RETIRED_PLUGIN_IDS, which are deleted on every install, and of the plugins in
+# CORE3_MERGED_PLUGIN_IDS, which are deleted once surf-core-minestom 3.x is installed.
 #
 # github: entries are for plugins that are not published to a Maven repository but attached to
 # the GitHub release of their repository (for example surf-lobby-minestom, surf-player-minestom).
@@ -104,6 +105,11 @@ REPO_SECURED=(0 0 1 1)
 #   surf-parkour-minestom, surf-trophy-minestom -> parkour and trophies/cosmetics of surf-lobby-minestom
 RETIRED_PLUGIN_IDS=(surf-parkour-minestom surf-trophy-minestom)
 
+# Plugins that surf-core 3.0 merged into surf-core-minestom. They must not run next to
+# surf-core-minestom 3.x, but surf-core-minestom 2.x still needs them. So they are only deleted
+# (and their entries only fail the install) once plugins/ holds surf-core-minestom 3.x or newer.
+CORE3_MERGED_PLUGIN_IDS=(surf-player-minestom surf-transaction-minestom surf-bitmap-provider-minestom)
+
 # Runs curl against repository $1, or without credentials when $1 is empty. The credentials are
 # passed as a curl config on stdin so that they never show up in a process list; curl drops them
 # when a redirect leaves the host.
@@ -177,6 +183,11 @@ snapshot_value() {
 # Prints the id from the minestom-plugin.json of a jar, or nothing if there is none.
 plugin_id() {
     unzip -p "$1" minestom-plugin.json 2>/dev/null | jq -r '.id // empty' 2>/dev/null || true
+}
+
+# Prints the version from the minestom-plugin.json of a jar, or nothing if there is none.
+plugin_version() {
+    unzip -p "$1" minestom-plugin.json 2>/dev/null | jq -r '.version // empty' 2>/dev/null || true
 }
 
 # Deletes every jar in plugins/ except $2 whose plugin id is $1, whatever its file name is.
@@ -297,6 +308,47 @@ remove_retired() {
 
         if [[ -n "$id" ]] && is_retired "$id"; then
             echo "  removing ${jar##*/} (retired plugin $id)"
+            rm -f "$jar" || return 1
+        fi
+    done
+}
+
+# Succeeds when plugin id $1 is in CORE3_MERGED_PLUGIN_IDS.
+is_core3_merged() {
+    local merged
+
+    for merged in "${CORE3_MERGED_PLUGIN_IDS[@]}"; do
+        [[ "$1" == "$merged" ]] && return 0
+    done
+
+    return 1
+}
+
+# Succeeds when plugins/ holds surf-core-minestom with a major version of 3 or higher.
+has_core3() {
+    local jar version
+
+    for jar in "$PLUGIN_DIR"/*.jar; do
+        [[ -f "$jar" && "$(plugin_id "$jar")" == "surf-core-minestom" ]] || continue
+        version=$(plugin_version "$jar")
+
+        [[ "${version%%.*}" =~ ^[0-9]+$ ]] && ((${version%%.*} >= 3)) && return 0
+    done
+
+    return 1
+}
+
+# Deletes every jar in plugins/ whose plugin id was merged into surf-core-minestom 3.x. Fails as
+# soon as a jar cannot be deleted.
+remove_core3_merged() {
+    local jar id
+
+    for jar in "$PLUGIN_DIR"/*.jar; do
+        [[ -f "$jar" ]] || continue
+        id=$(plugin_id "$jar")
+
+        if [[ -n "$id" ]] && is_core3_merged "$id"; then
+            echo "  removing ${jar##*/} ($id is part of surf-core-minestom 3.x)"
             rm -f "$jar" || return 1
         fi
     done
@@ -447,6 +499,7 @@ fi
 echo "Installing ${#PLUGIN_ENTRIES[@]} plugins into $PLUGIN_DIR/"
 
 FAILURES=()
+MERGED_ENTRIES=()
 for entry in "${PLUGIN_ENTRIES[@]}"; do
     if [[ "$entry" =~ ^github:[A-Za-z0-9._-]+/[A-Za-z0-9._-]+:([A-Za-z0-9._-]+)(:[A-Za-z0-9._+-]+)?$ ]]; then
         installer=install_github_plugin
@@ -462,6 +515,12 @@ for entry in "${PLUGIN_ENTRIES[@]}"; do
         continue
     fi
 
+    # Installed like any other entry; whether it is still valid depends on the surf-core version,
+    # which is only known once the whole list is installed.
+    if is_core3_merged "${BASH_REMATCH[1]}"; then
+        MERGED_ENTRIES+=("$entry")
+    fi
+
     echo "$entry"
     rm -f "$WORK/tried"
 
@@ -469,6 +528,14 @@ for entry in "${PLUGIN_ENTRIES[@]}"; do
         FAILURES+=("$(cat "$WORK/tried" 2>/dev/null || printf '%s: failed' "$entry")")
     fi
 done
+
+if has_core3; then
+    remove_core3_merged || FAILURES+=("could not remove the plugins merged into surf-core-minestom 3.x (${CORE3_MERGED_PLUGIN_IDS[*]})")
+
+    for entry in "${MERGED_ENTRIES[@]}"; do
+        FAILURES+=("$entry: part of surf-core-minestom 3.x, remove the entry")
+    done
+fi
 
 if [[ ${#FAILURES[@]} -gt 0 ]]; then
     echo >&2
