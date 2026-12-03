@@ -17,13 +17,13 @@ class DefaultCommandRegistrar @Inject constructor(
 ) {
 
     fun register() {
-        gamemodeCommand()
-        killCommand()
-        listPlayersCommand()
-        kickCommand()
-        difficultyCommand()
-        stopCommand()
+//        gamemodeCommand()
+//        killCommand()
+//        listPlayersCommand()
+//        kickCommand()
+//        difficultyCommand()
+//        stopCommand()
         uploadsCommand(uploads)
-        versionCommand(versionService)
+//        versionCommand(versionService)
     }
 }
