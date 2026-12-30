@@ -4,7 +4,7 @@ import dev.slne.surf.api.minestom.extension.getOrThrow
 import net.kyori.adventure.text.format.TextColor.color
 import net.minestom.server.color.AlphaColor
 import net.minestom.server.particle.Particle
-import net.minestom.server.registry.RegistryTag
+import net.minestom.server.registry.HolderSet
 import net.minestom.server.utils.EaseFunction
 import net.minestom.server.utils.TickUtils
 import net.minestom.server.world.DimensionType
@@ -238,7 +238,7 @@ class SpaceDimensionTest {
         assertEquals(false, dimension.hasSkylight())
         assertEquals(DimensionType.Skybox.OVERWORLD, dimension.skybox())
         assertEquals(
-            RegistryTag.direct(registerSpaceTimeline()),
+            HolderSet.direct(registerSpaceTimeline()),
             dimension.timelines(),
         )
 
