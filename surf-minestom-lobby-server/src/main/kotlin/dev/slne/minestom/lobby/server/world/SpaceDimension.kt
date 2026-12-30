@@ -5,8 +5,8 @@ import net.kyori.adventure.text.format.TextColor.color
 import net.minestom.server.MinecraftServer
 import net.minestom.server.color.AlphaColor
 import net.minestom.server.particle.Particle
+import net.minestom.server.registry.HolderSet
 import net.minestom.server.registry.RegistryKey
-import net.minestom.server.registry.RegistryTag
 import net.minestom.server.utils.EaseFunction
 import net.minestom.server.utils.TickUtils
 import net.minestom.server.world.DimensionType
@@ -87,7 +87,7 @@ internal fun buildSpaceDimensionType(overworld: DimensionType): DimensionType =
         .fixedTime(true)
         .skylight(false)
         .skybox(DimensionType.Skybox.OVERWORLD)
-        .timelines(RegistryTag.direct(registerSpaceTimeline()))
+        .timelines(HolderSet.direct(registerSpaceTimeline()))
 
         .setAttribute(EnvironmentAttribute.SKY_COLOR, spaceColor)
         .setAttribute(EnvironmentAttribute.FOG_COLOR, spaceColor)
